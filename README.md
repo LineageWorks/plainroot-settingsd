@@ -21,9 +21,21 @@ command alias. The systemd user unit keeps its legacy filename while its
 ## Settings and compatibility outputs
 
 The service exposes string properties for `GtkTheme`, `IconTheme`,
-`ColorScheme`, `CursorTheme`, and `Wallpaper`. Properties are read/write and emit standard
+`ColorScheme`, `CursorTheme`, `Wallpaper`, and `ActiveTheme`. Properties are
+read/write and emit standard
 `org.freedesktop.DBus.Properties::PropertiesChanged` signals. The `Reset`
 method restores the selected property to its default.
+
+`GetWallpaperForOutput` and `SetWallpaperForOutput` read and persist wallpaper
+assignments keyed by stable Wayland output names. Updates emit
+`WallpaperForOutputChanged`; `lattice-wallpaperd` applies them to matching
+outputs while it is running. These assignments are separate from the legacy
+global `Wallpaper` property. New clients should use `lattice-settings-client`
+for both APIs.
+
+`ActiveTheme` stores the selected generated-theme ID. Theme bundles remain
+owned by `lattice-appearance`; the settings daemon persists only the active
+ID. `ColorScheme` continues to update the compatible GTK color preference.
 
 Values are persisted in SQLite. The service validates theme names,
 color-scheme values, and absolute wallpaper paths, and only permits the Unix

@@ -17,6 +17,7 @@ typedef struct {
   char* color_scheme;
   char* cursor_theme;
   char* wallpaper;
+  char* active_theme;
   sqlite3* database;
   char* database_path;
   guint schema_version;
@@ -32,6 +33,19 @@ static const char introspection_xml[] =
     "    <property name='ColorScheme' type='s' access='readwrite'/>"
     "    <property name='CursorTheme' type='s' access='readwrite'/>"
     "    <property name='Wallpaper' type='s' access='readwrite'/>"
+    "    <property name='ActiveTheme' type='s' access='readwrite'/>"
+    "    <method name='GetWallpaperForOutput'>"
+    "      <arg name='output_name' type='s' direction='in'/>"
+    "      <arg name='wallpaper_path' type='s' direction='out'/>"
+    "    </method>"
+    "    <method name='SetWallpaperForOutput'>"
+    "      <arg name='output_name' type='s' direction='in'/>"
+    "      <arg name='wallpaper_path' type='s' direction='in'/>"
+    "    </method>"
+    "    <signal name='WallpaperForOutputChanged'>"
+    "      <arg name='output_name' type='s'/>"
+    "      <arg name='wallpaper_path' type='s'/>"
+    "    </signal>"
     "    <method name='Reset'>"
     "      <arg name='key' type='s' direction='in'/>"
     "    </method>"
@@ -44,6 +58,7 @@ static const char* property_value(Settingsd* settings, const char* property) {
   if (g_strcmp0(property, "ColorScheme") == 0) return settings->color_scheme;
   if (g_strcmp0(property, "CursorTheme") == 0) return settings->cursor_theme;
   if (g_strcmp0(property, "Wallpaper") == 0) return settings->wallpaper;
+  if (g_strcmp0(property, "ActiveTheme") == 0) return settings->active_theme;
   return NULL;
 }
 
@@ -53,6 +68,7 @@ static const char* property_default(const char* property) {
   if (g_strcmp0(property, "ColorScheme") == 0) return "prefer-light";
   if (g_strcmp0(property, "CursorTheme") == 0) return "Adwaita";
   if (g_strcmp0(property, "Wallpaper") == 0) return "";
+  if (g_strcmp0(property, "ActiveTheme") == 0) return "";
   return NULL;
 }
 
@@ -70,6 +86,24 @@ static gboolean valid_theme_name(const char* value) {
   return TRUE;
 }
 
+static gboolean valid_active_theme(const char* value) {
+  if (value == NULL || *value == '\0') return TRUE;
+  for (const char* p = value; *p != '\0'; p++)
+    if (!g_ascii_isalnum(*p) && *p != '-' && *p != '_' && *p != '.' &&
+        *p != ':')
+      return FALSE;
+  return TRUE;
+}
+
+static gboolean valid_output_name(const char* value) {
+  if (value == NULL || *value == '\0' || strlen(value) > 255) return FALSE;
+  for (const char* p = value; *p != '\0'; p++)
+    if (!g_ascii_isalnum(*p) && *p != '-' && *p != '_' && *p != '.' &&
+        *p != ':')
+      return FALSE;
+  return TRUE;
+}
+
 static gboolean validate_value(const char* property, const char* value,
                                GError** error) {
   gboolean valid = FALSE;
@@ -83,6 +117,8 @@ static gboolean validate_value(const char* property, const char* value,
     valid = valid_theme_name(value);
   else if (g_strcmp0(property, "Wallpaper") == 0)
     valid = *value == '\0' || g_path_is_absolute(value);
+  else if (g_strcmp0(property, "ActiveTheme") == 0)
+    valid = valid_active_theme(value);
   if (!valid)
     g_set_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
                 "Invalid value for %s", property);
@@ -445,10 +481,10 @@ static gboolean database_open(Settingsd* settings, GError** error) {
 
 static gboolean database_load(Settingsd* settings, GError** error) {
   const char* properties[] = {"GtkTheme", "IconTheme", "ColorScheme",
-                              "CursorTheme", "Wallpaper"};
+                              "CursorTheme", "Wallpaper", "ActiveTheme"};
   char** targets[] = {&settings->gtk_theme, &settings->icon_theme,
                       &settings->color_scheme, &settings->cursor_theme,
-                      &settings->wallpaper};
+                      &settings->wallpaper, &settings->active_theme};
 
   for (guint i = 0; i < G_N_ELEMENTS(properties); i++) {
     char* value = NULL;
@@ -480,6 +516,8 @@ static gboolean set_property_value(Settingsd* settings, const char* property,
     target = &settings->cursor_theme;
   else if (g_strcmp0(property, "Wallpaper") == 0)
     target = &settings->wallpaper;
+  else if (g_strcmp0(property, "ActiveTheme") == 0)
+    target = &settings->active_theme;
   if (target == NULL) return FALSE;
 
   if (g_strcmp0(*target, value) == 0) return FALSE;
@@ -491,6 +529,7 @@ static gboolean set_property_value(Settingsd* settings, const char* property,
 static gboolean apply_property(Settingsd* settings, const char* property,
                                const char* value, GError** error) {
   const char* current = property_value(settings, property);
+  const gboolean sync_legacy = g_strcmp0(property, "ActiveTheme") != 0;
   char* previous;
 
   if (current == NULL) {
@@ -499,11 +538,11 @@ static gboolean apply_property(Settingsd* settings, const char* property,
     return FALSE;
   }
   if (g_strcmp0(current, value) == 0)
-    return sync_compatibility(settings, error);
+    return !sync_legacy || sync_compatibility(settings, error);
   previous = g_strdup(current);
   if (!database_save(settings, property, value, error) ||
       !set_property_value(settings, property, value) ||
-      !sync_compatibility(settings, error)) {
+      (sync_legacy && !sync_compatibility(settings, error))) {
     /* Keep the daemon's in-memory and database state aligned when a
      * compatibility backend fails. The file writes are individually atomic;
      * this rollback prevents the failed request from being advertised as
@@ -541,6 +580,19 @@ static void emit_property_changed(GDBusConnection* connection,
       NULL);
 }
 
+static void emit_wallpaper_for_output_changed(GDBusConnection* connection,
+                                              const char* output_name,
+                                              const char* wallpaper_path) {
+  g_dbus_connection_emit_signal(
+      connection, NULL, OBJECT_PATH, INTERFACE_NAME,
+      "WallpaperForOutputChanged",
+      g_variant_new("(ss)", output_name, wallpaper_path), NULL);
+}
+
+static char* output_wallpaper_key(const char* output_name) {
+  return g_strdup_printf("WallpaperOutput:%s", output_name);
+}
+
 static void method_call(GDBusConnection* connection, const char* sender,
                         const char* object_path, const char* interface_name,
                         const char* method_name, GVariant* parameters,
@@ -549,6 +601,73 @@ static void method_call(GDBusConnection* connection, const char* sender,
 
   (void)object_path;
   (void)interface_name;
+  if (g_strcmp0(method_name, "GetWallpaperForOutput") == 0) {
+    const char* output_name;
+    char* key;
+    char* value = NULL;
+    GError* error = NULL;
+    g_variant_get(parameters, "(&s)", &output_name);
+    if (!valid_output_name(output_name)) {
+      g_dbus_method_invocation_return_error(
+          invocation, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
+          "Invalid output name");
+      return;
+    }
+    key = output_wallpaper_key(output_name);
+    if (!database_load_value(settings, key, &value, &error)) {
+      g_free(key);
+      g_dbus_method_invocation_return_gerror(invocation, error);
+      g_clear_error(&error);
+      return;
+    }
+    g_free(key);
+    g_dbus_method_invocation_return_value(
+        invocation, g_variant_new("(s)", value == NULL ? "" : value));
+    g_free(value);
+    return;
+  }
+  if (g_strcmp0(method_name, "SetWallpaperForOutput") == 0) {
+    const char* output_name;
+    const char* wallpaper_path;
+    char* key;
+    char* previous = NULL;
+    GError* error = NULL;
+    g_variant_get(parameters, "(&s&s)", &output_name, &wallpaper_path);
+    if (!valid_output_name(output_name) ||
+        (*wallpaper_path != '\0' && !g_path_is_absolute(wallpaper_path))) {
+      g_dbus_method_invocation_return_error(
+          invocation, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
+          "Output names must be stable identifiers and wallpaper paths must be absolute");
+      return;
+    }
+    if (!authorize_write(connection, sender, &error)) {
+      g_dbus_method_invocation_return_gerror(invocation, error);
+      g_clear_error(&error);
+      return;
+    }
+    key = output_wallpaper_key(output_name);
+    if (!database_load_value(settings, key, &previous, &error)) {
+      g_free(key);
+      g_dbus_method_invocation_return_gerror(invocation, error);
+      g_clear_error(&error);
+      return;
+    }
+    if (g_strcmp0(previous == NULL ? "" : previous, wallpaper_path) != 0) {
+      if (!database_save(settings, key, wallpaper_path, &error)) {
+        g_free(key);
+        g_free(previous);
+        g_dbus_method_invocation_return_gerror(invocation, error);
+        g_clear_error(&error);
+        return;
+      }
+      emit_wallpaper_for_output_changed(connection, output_name,
+                                        wallpaper_path);
+    }
+    g_free(key);
+    g_free(previous);
+    g_dbus_method_invocation_return_value(invocation, NULL);
+    return;
+  }
   if (g_strcmp0(method_name, "Reset") == 0) {
     const char* property;
     GError* error = NULL;
@@ -673,6 +792,7 @@ int main(void) {
       .color_scheme = g_strdup("prefer-light"),
       .cursor_theme = g_strdup("Adwaita"),
       .wallpaper = g_strdup(""),
+      .active_theme = g_strdup(""),
   };
   if (!database_open(&settings, &error) || !database_load(&settings, &error)) {
     g_printerr("Unable to initialize settings database: %s\n",
@@ -687,6 +807,7 @@ int main(void) {
     g_free(settings.color_scheme);
     g_free(settings.cursor_theme);
     g_free(settings.wallpaper);
+    g_free(settings.active_theme);
     return 1;
   }
   if (!sync_compatibility(&settings, &error)) {
@@ -701,6 +822,7 @@ int main(void) {
     g_free(settings.icon_theme);
     g_free(settings.cursor_theme);
     g_free(settings.wallpaper);
+    g_free(settings.active_theme);
     return 1;
   }
   {
@@ -752,5 +874,6 @@ int main(void) {
   g_free(settings.color_scheme);
   g_free(settings.cursor_theme);
   g_free(settings.wallpaper);
+  g_free(settings.active_theme);
   return 0;
 }

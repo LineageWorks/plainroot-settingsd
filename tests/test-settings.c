@@ -115,6 +115,7 @@ int main(int argc, char** argv) {
   settings.cursor_theme = g_strdup("Adwaita");
   settings.color_scheme = g_strdup("prefer-light");
   settings.wallpaper = g_strdup("");
+  settings.active_theme = g_strdup("");
   g_assert_true(database_open(&settings, NULL));
   g_test_add_func("/settings/preservation", preservation);
   g_test_add_func("/settings/rollback", rollback);
@@ -127,5 +128,6 @@ int main(int argc, char** argv) {
   g_free(settings.cursor_theme);
   g_free(settings.color_scheme);
   g_free(settings.wallpaper);
+  g_free(settings.active_theme);
   return result;
 }
