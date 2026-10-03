@@ -1,23 +1,18 @@
 # lattice-settingsd
 
-Session settings service for Lattice Desktop on PraxionLinux. This project is
-the in-family successor to ForgeDE's `settingsd`; it is a background service,
-not a toolkit application.
+Session settings service for LatticeDesktop on PraxionLinux. It is a
+background service, not a toolkit application.
 
-## Compatibility identity
+## Service identity
 
-- D-Bus name: `com.github.ForgeDE.settingsd` (retained during migration)
-- Object path: `/com/github/ForgeDE/settingsd`
-- Interface: `com.github.ForgeDE.Settingsd`
-- Database: `$XDG_DATA_HOME/ForgeDE/settingsd/settings.db`
+- D-Bus name and interface: `org.lattice.Settingsd`
+- Object path: `/org/lattice/Settingsd`
+- User unit: `lattice-settingsd.service`
+- Database: `$XDG_DATA_HOME/lattice/settingsd/settings.db`
 
-The legacy D-Bus and storage names are compatibility contracts for existing
-clients and data. New Lattice applications should use the planned typed
-`lattice-settings-client` API rather than implementing this protocol directly.
-The service executable is `lattice-settingsd`. The systemd user unit keeps
-the legacy `settingsd.service` filename while its `ExecStart` launches the
-Lattice executable. This lets existing user service enablement migrate in
-place without creating a second unit for the same D-Bus name.
+Applications should use the typed `lattice-settings-client` API rather than
+implementing D-Bus calls directly. The service executable is
+`lattice-settingsd`.
 
 ## Settings and compatibility outputs
 
@@ -48,7 +43,7 @@ is installed, it also updates the corresponding GSettings keys so compatible
 running applications can observe the change immediately. Applications that
 only read `settings.ini` will observe the new values on their next launch.
 `GtkTheme` is authoritative in settingsd: change it through D-Bus `Set` or
-`Reset` (as looknfeel does). GSettings mirrors this property; an external write
+`Reset`. GSettings mirrors this property; an external write
 of an older theme is restored to the saved selection rather than imported.
 This prevents another application's startup/shutdown from replacing the theme.
 External GSettings changes to icon theme, cursor theme, and color scheme are
@@ -57,15 +52,14 @@ For sessions that use the optional `xsettingsd` server, a matching
 `xsettingsd.conf` is written under `$XDG_CONFIG_HOME/xsettingsd` for its
 normal reload/start workflow.
 
-For GTK4/libadwaita applications, an optional compatibility bridge provides
-live CSS and icon-theme updates. Build it with `-Dbuild_gtk_bridge=true`.
-Its existing library and header names remain available to old consumers:
+For GTK4/libadwaita applications, an optional bridge provides live CSS and
+icon-theme updates. Build it with `-Dbuild_gtk_bridge=true`:
 
 ```c
-#include <forge-gtk-bridge/forge-gtk-bridge.h>
+#include <lattice/gtk-bridge.h>
 
-forge_gtk_bridge_watch(GTK_WIDGET(window), &error);
-GtkWidget *sun = forge_gtk_bridge_new_icon("weather-clear-symbolic", 24);
+lattice_gtk_bridge_watch(GTK_WIDGET(window), &error);
+GtkWidget *sun = lattice_gtk_bridge_new_icon("weather-clear-symbolic", 24);
 ```
 
 The library loads shared GTK4 CSS and listens for `lattice-settingsd`
@@ -86,7 +80,7 @@ meson compile -C builddir
 ./builddir/lattice-settingsd
 ```
 
-To build the GTK compatibility bridge as well:
+To build the GTK bridge as well:
 
 ```sh
 meson configure builddir -Dbuild_gtk_bridge=true

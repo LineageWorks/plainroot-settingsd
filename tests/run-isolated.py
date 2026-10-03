@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-with tempfile.TemporaryDirectory(prefix="forgede-settings-test-") as temporary:
+with tempfile.TemporaryDirectory(prefix="lattice-settings-test-") as temporary:
     root = Path(temporary)
     env = os.environ.copy()
     env.update(HOME=temporary, XDG_CONFIG_HOME=str(root / "config"),

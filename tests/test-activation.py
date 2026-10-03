@@ -11,9 +11,9 @@ import tempfile
 
 def call(method, *args):
     return subprocess.check_output([
-        "gdbus", "call", "--session", "--dest", "com.github.ForgeDE.settingsd",
-        "--object-path", "/com/github/ForgeDE/settingsd", "--method",
-        "org.freedesktop.DBus.Properties." + method, "com.github.ForgeDE.Settingsd",
+        "gdbus", "call", "--session", "--dest", "org.lattice.Settingsd",
+        "--object-path", "/org.lattice.Settingsd", "--method",
+        "org.freedesktop.DBus.Properties." + method, "org.lattice.Settingsd",
         *args], text=True, timeout=10)
 
 
@@ -21,12 +21,12 @@ if sys.argv[1] == "--client":
     assert "Adwaita" in call("Get", "GtkTheme")
     call("Set", "GtkTheme", "<'ActivationTest'>")
     assert "ActivationTest" in call("Get", "GtkTheme")
-    with sqlite3.connect(Path(os.environ["XDG_DATA_HOME"]) / "ForgeDE/settingsd/settings.db") as db:
+    with sqlite3.connect(Path(os.environ["XDG_DATA_HOME"]) / "lattice/settingsd/settings.db") as db:
         assert db.execute("SELECT value FROM settings WHERE key='GtkTheme'").fetchone() == ("ActivationTest",)
     print("PASS: D-Bus activation, property update, and persistence")
 else:
     build, datadir, bindir, dbus = sys.argv[1:]
-    with tempfile.TemporaryDirectory(prefix="forgede-activation-test-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="lattice-activation-test-") as temporary:
         root = Path(temporary)
         env = os.environ.copy()
         env.update(HOME=temporary, XDG_CONFIG_HOME=str(root / "config"),
@@ -37,12 +37,12 @@ else:
         subprocess.run(["meson", "install", "-C", build, "--no-rebuild", "--destdir", str(stage)],
                        check=True, env=env, capture_output=True)
         share = stage / datadir.lstrip("/")
-        service = share / "dbus-1/services/com.github.ForgeDE.settingsd.service"
+        service = share / "dbus-1/services/org.lattice.Settingsd.service"
         parser = configparser.ConfigParser(interpolation=None)
         parser.read(service)
         expected = str(Path(bindir) / "lattice-settingsd")
         assert parser["D-BUS Service"]["Exec"] == expected
-        assert parser["D-BUS Service"]["Name"] == "com.github.ForgeDE.settingsd"
+        assert parser["D-BUS Service"]["Name"] == "org.lattice.Settingsd"
         executable = stage / expected.lstrip("/")
         assert executable.is_file()
         # DESTDIR is a packaging root, not the runtime prefix. Relocate only

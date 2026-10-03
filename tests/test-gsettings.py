@@ -14,10 +14,10 @@ def command(*args):
 
 
 def bus(method, *args):
-    return command('gdbus', 'call', '--session', '--dest', 'com.github.ForgeDE.settingsd',
-                   '--object-path', '/com/github/ForgeDE/settingsd', '--method',
+    return command('gdbus', 'call', '--session', '--dest', 'org.lattice.Settingsd',
+                   '--object-path', '/org.lattice.Settingsd', '--method',
                    'org.freedesktop.DBus.Properties.' + method,
-                   'com.github.ForgeDE.Settingsd', *args)
+                   'org.lattice.Settingsd', *args)
 
 
 def wait_for(predicate, description):
@@ -36,7 +36,7 @@ def owned_by(pid):
     return str(pid) in command('gdbus', 'call', '--session', '--dest',
         'org.freedesktop.DBus', '--object-path', '/org/freedesktop/DBus',
         '--method', 'org.freedesktop.DBus.GetConnectionUnixProcessID',
-        'com.github.ForgeDE.settingsd')
+        'org.lattice.Settingsd')
 
 
 def gget(key):
@@ -55,46 +55,46 @@ if sys.argv[1] == '--client':
             daemon = subprocess.Popen([sys.argv[2]], stdout=log, stderr=log)
             wait_for(lambda: owned_by(daemon.pid), 'daemon did not start')
             # A short-lived application exits after setting the theme.
-            bus('Set', 'GtkTheme', "<'looknfeel-persistence-dark'>")
-            wait_for(lambda: gget('gtk-theme') == "'looknfeel-persistence-dark'",
+            bus('Set', 'GtkTheme', "<'lattice-appearance-persistence-dark'>")
+            wait_for(lambda: gget('gtk-theme') == "'lattice-appearance-persistence-dark'",
                      'D-Bus theme did not reach the persistent GSettings backend')
             # A new application must not restore its previously cached theme
             # through the compatibility backend, even if it is not Adwaita.
-            gset('gtk-theme', 'looknfeel-old-selection-dark')
-            wait_for(lambda: gget('gtk-theme') == "'looknfeel-persistence-dark'",
+            gset('gtk-theme', 'lattice-appearance-old-selection-dark')
+            wait_for(lambda: gget('gtk-theme') == "'lattice-appearance-persistence-dark'",
                      'external writer replaced the authoritative GTK theme')
-            assert 'looknfeel-persistence-dark' in bus('Get', 'GtkTheme')
+            assert 'lattice-appearance-persistence-dark' in bus('Get', 'GtkTheme')
             gset('color-scheme', 'prefer-dark')
             wait_for(lambda: 'prefer-dark' in bus('Get', 'ColorScheme'),
                      'GSettings color-scheme change was not imported')
-            bus('Set', 'GtkTheme', "<'looknfeel-persistence-dark'>")
+            bus('Set', 'GtkTheme', "<'lattice-appearance-persistence-dark'>")
             # A long-lived keyfile client caches an older generated theme.
             stale = subprocess.Popen([sys.argv[3]], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, text=True)
-            assert stale.stdout.readline().strip() == 'looknfeel-persistence-dark'
-            bus('Set', 'GtkTheme', "<'looknfeel-new-selection-dark'>")
-            assert 'looknfeel-new-selection-dark' in bus('Get', 'GtkTheme')
+            assert stale.stdout.readline().strip() == 'lattice-appearance-persistence-dark'
+            bus('Set', 'GtkTheme', "<'lattice-appearance-new-selection-dark'>")
+            assert 'lattice-appearance-new-selection-dark' in bus('Get', 'GtkTheme')
             stale.communicate('write\n', timeout=5)
             assert stale.returncode == 0
             wait_for(lambda: 'StaleClientCursor' in bus('Get', 'CursorTheme'),
                      'stale cursor write was not observed')
-            wait_for(lambda: gget('gtk-theme') == "'looknfeel-new-selection-dark'",
+            wait_for(lambda: gget('gtk-theme') == "'lattice-appearance-new-selection-dark'",
                      'unrelated stale keyfile write restored an old GTK theme')
-            bus('Set', 'GtkTheme', "<'looknfeel-persistence-dark'>")
+            bus('Set', 'GtkTheme', "<'lattice-appearance-persistence-dark'>")
             # Simulate a stale client restoring the fallback while closing.
             gset('gtk-theme', 'Adwaita')
-            wait_for(lambda: gget('gtk-theme') == "'looknfeel-persistence-dark'",
+            wait_for(lambda: gget('gtk-theme') == "'lattice-appearance-persistence-dark'",
                      'stale Adwaita reset was not repaired')
-            assert 'looknfeel-persistence-dark' in bus('Get', 'GtkTheme')
+            assert 'lattice-appearance-persistence-dark' in bus('Get', 'GtkTheme')
             daemon.terminate()
             daemon.wait(timeout=5)
             daemon = subprocess.Popen([sys.argv[2]], stdout=log, stderr=log)
             wait_for(lambda: owned_by(daemon.pid), 'restarted daemon did not own the name')
-            assert 'looknfeel-persistence-dark' in bus('Get', 'GtkTheme')
-            assert gget('gtk-theme') == "'looknfeel-persistence-dark'"
-            database = Path(os.environ['XDG_DATA_HOME']) / 'ForgeDE/settingsd/settings.db'
+            assert 'lattice-appearance-persistence-dark' in bus('Get', 'GtkTheme')
+            assert gget('gtk-theme') == "'lattice-appearance-persistence-dark'"
+            database = Path(os.environ['XDG_DATA_HOME']) / 'lattice/settingsd/settings.db'
             with sqlite3.connect(database) as connection:
-                assert connection.execute("SELECT value FROM settings WHERE key='GtkTheme'").fetchone() == ('looknfeel-persistence-dark',)
+                assert connection.execute("SELECT value FROM settings WHERE key='GtkTheme'").fetchone() == ('lattice-appearance-persistence-dark',)
             # D-Bus writes must use the same rollback path as internal updates.
             gtk4 = Path(os.environ['XDG_CONFIG_HOME']) / 'gtk-4.0/settings.ini'
             before = gtk4.read_text()
@@ -104,15 +104,15 @@ if sys.argv[1] == '--client':
                 raise AssertionError('invalid compatibility file did not reject D-Bus Set')
             except subprocess.CalledProcessError:
                 pass
-            assert 'looknfeel-persistence-dark' in bus('Get', 'GtkTheme')
+            assert 'lattice-appearance-persistence-dark' in bus('Get', 'GtkTheme')
             with sqlite3.connect(database) as connection:
-                assert connection.execute("SELECT value FROM settings WHERE key='GtkTheme'").fetchone() == ('looknfeel-persistence-dark',)
-            gtk4.write_text(before.replace('looknfeel-persistence-dark', 'OldTheme'))
-            bus('Set', 'GtkTheme', "<'looknfeel-persistence-dark'>")
-            assert 'looknfeel-persistence-dark' in gtk4.read_text()
-            command('gdbus', 'call', '--session', '--dest', 'com.github.ForgeDE.settingsd',
-                    '--object-path', '/com/github/ForgeDE/settingsd', '--method',
-                    'com.github.ForgeDE.Settingsd.Reset', 'GtkTheme')
+                assert connection.execute("SELECT value FROM settings WHERE key='GtkTheme'").fetchone() == ('lattice-appearance-persistence-dark',)
+            gtk4.write_text(before.replace('lattice-appearance-persistence-dark', 'OldTheme'))
+            bus('Set', 'GtkTheme', "<'lattice-appearance-persistence-dark'>")
+            assert 'lattice-appearance-persistence-dark' in gtk4.read_text()
+            command('gdbus', 'call', '--session', '--dest', 'org.lattice.Settingsd',
+                    '--object-path', '/org.lattice.Settingsd', '--method',
+                    'org.lattice.Settingsd.Reset', 'GtkTheme')
             assert 'Adwaita' in bus('Get', 'GtkTheme')
             assert gget('gtk-theme') == "'Adwaita'"
             print('PASS: GTK authority, client exit, stale cursor writes, restart, D-Bus rollback, reapply, and explicit reset')
@@ -127,7 +127,7 @@ if sys.argv[1] == '--client':
             print(log.read(), end='')
 else:
     daemon, dbus, stale_client = sys.argv[1:]
-    with tempfile.TemporaryDirectory(prefix='forgede-gsettings-test-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='lattice-gsettings-test-') as temporary:
         root = Path(temporary)
         env = dict(os.environ, HOME=temporary, XDG_CONFIG_HOME=str(root / 'config'),
                    XDG_DATA_HOME=str(root / 'data'), XDG_CACHE_HOME=str(root / 'cache'),

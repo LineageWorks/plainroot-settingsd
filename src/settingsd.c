@@ -5,9 +5,9 @@
 #include <sqlite3.h>
 #include <unistd.h>
 
-#define BUS_NAME "com.github.ForgeDE.settingsd"
-#define OBJECT_PATH "/com/github/ForgeDE/settingsd"
-#define INTERFACE_NAME "com.github.ForgeDE.Settingsd"
+#define BUS_NAME "org.lattice.Settingsd"
+#define OBJECT_PATH "/org/lattice/Settingsd"
+#define INTERFACE_NAME "org.lattice.Settingsd"
 
 typedef struct {
   GMainLoop* loop;
@@ -27,7 +27,7 @@ typedef struct {
 
 static const char introspection_xml[] =
     "<node>"
-    "  <interface name='com.github.ForgeDE.Settingsd'>"
+    "  <interface name='org.lattice.Settingsd'>"
     "    <property name='GtkTheme' type='s' access='readwrite'/>"
     "    <property name='IconTheme' type='s' access='readwrite'/>"
     "    <property name='ColorScheme' type='s' access='readwrite'/>"
@@ -439,7 +439,7 @@ static gboolean database_load_value(Settingsd* settings, const char* property,
 
 static gboolean database_open(Settingsd* settings, GError** error) {
   char* directory =
-      g_build_filename(g_get_user_data_dir(), "ForgeDE", "settingsd", NULL);
+      g_build_filename(g_get_user_data_dir(), "lattice", "settingsd", NULL);
   int status;
 
   if (g_mkdir_with_parents(directory, 0700) != 0) {

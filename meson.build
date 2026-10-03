@@ -15,15 +15,15 @@ sqlite = dependency('sqlite3', version: '>= 3.24')
 integration_dependencies = []
 if get_option('build_gtk_bridge')
   gtk4 = dependency('gtk4', version: '>= 4.0')
-  forge_gtk_bridge = shared_library(
-    'forge-gtk-bridge',
-    'src/forge-gtk-bridge.c',
+  lattice_gtk_bridge = shared_library(
+    'lattice-gtk-bridge',
+    'src/lattice-gtk-bridge.c',
     include_directories: include_directories('include'),
     dependencies: [gtk4, glib],
     install: true,
   )
-  install_headers('include/forge-gtk-bridge.h', subdir: 'forge-gtk-bridge')
-  integration_dependencies += [forge_gtk_bridge]
+  install_headers('include/lattice/gtk-bridge.h', subdir: 'lattice')
+  integration_dependencies += [lattice_gtk_bridge]
 
   if find_program('Xvfb', required: false).found() and \
      find_program('dbus-run-session', required: false).found()
@@ -47,8 +47,8 @@ settingsd_executable = executable(
 service_config = configuration_data()
 service_config.set('BINDIR', join_paths(get_option('prefix'), get_option('bindir')))
 settingsd_service = configure_file(
-  input: 'data/settingsd.service.in',
-  output: 'settingsd.service',
+  input: 'data/lattice-settingsd.service.in',
+  output: 'lattice-settingsd.service',
   configuration: service_config,
 )
 
@@ -58,8 +58,8 @@ install_data(
 )
 
 dbus_service = configure_file(
-  input: 'data/com.github.ForgeDE.settingsd.service.in',
-  output: 'com.github.ForgeDE.settingsd.service',
+  input: 'data/org.lattice.Settingsd.service.in',
+  output: 'org.lattice.Settingsd.service',
   configuration: service_config,
 )
 install_data(dbus_service,
