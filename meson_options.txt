@@ -1,0 +1,2 @@
+option('build_gtk_bridge', type: 'boolean', value: false,
+  description: 'Build the optional GTK4 compatibility bridge')

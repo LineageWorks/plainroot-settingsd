@@ -1,0 +1,5 @@
+/build/
+/builddir/
+/meson-private/
+/meson-logs/
+/meson-info/
