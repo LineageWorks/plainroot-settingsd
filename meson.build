@@ -43,14 +43,12 @@ settingsd_executable = executable(
   dependencies: [glib, sqlite],
   install: true,
 )
-install_symlink('settingsd', pointing_to: 'lattice-settingsd',
-  install_dir: get_option('bindir'))
 
 service_config = configuration_data()
 service_config.set('BINDIR', join_paths(get_option('prefix'), get_option('bindir')))
 settingsd_service = configure_file(
   input: 'data/settingsd.service.in',
-  output: 'lattice-settingsd.service',
+  output: 'settingsd.service',
   configuration: service_config,
 )
 

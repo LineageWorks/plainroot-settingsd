@@ -14,9 +14,10 @@ not a toolkit application.
 The legacy D-Bus and storage names are compatibility contracts for existing
 clients and data. New Lattice applications should use the planned typed
 `lattice-settings-client` API rather than implementing this protocol directly.
-The service executable is `lattice-settingsd`; `settingsd` remains an installed
-command alias. The systemd user unit keeps its legacy filename while its
-`ExecStart` launches the Lattice executable.
+The service executable is `lattice-settingsd`. The systemd user unit keeps
+the legacy `settingsd.service` filename while its `ExecStart` launches the
+Lattice executable. This lets existing user service enablement migrate in
+place without creating a second unit for the same D-Bus name.
 
 ## Settings and compatibility outputs
 
