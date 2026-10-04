@@ -17,7 +17,9 @@ implementing D-Bus calls directly. The service executable is
 ## Settings and compatibility outputs
 
 The service exposes string properties for `GtkTheme`, `IconTheme`,
-`ColorScheme`, `CursorTheme`, `Wallpaper`, and `ActiveTheme`. Properties are
+`ColorScheme`, `CursorTheme`, `Wallpaper`, `ActiveTheme`, and `DefaultOutput`.
+`DefaultOutput` stores a stable Wayland output name; an empty value means no
+explicit preference. Properties are
 read/write and emit standard
 `org.freedesktop.DBus.Properties::PropertiesChanged` signals. The `Reset`
 method restores the selected property to its default.
@@ -34,8 +36,8 @@ owned by `lattice-appearance`; the settings daemon persists only the active
 ID. `ColorScheme` continues to update the compatible GTK color preference.
 
 Values are persisted in SQLite. The service validates theme names,
-color-scheme values, and absolute wallpaper paths, and only permits the Unix
-user owning the session to change settings.
+color-scheme values, output names, and absolute wallpaper paths, and only
+permits the Unix user owning the session to change settings.
 
 As a compatibility bridge, each update writes GTK3 and GTK4
 `settings.ini` files under `$XDG_CONFIG_HOME`. If the GNOME interface schema

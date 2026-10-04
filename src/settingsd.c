@@ -18,6 +18,7 @@ typedef struct {
   char* cursor_theme;
   char* wallpaper;
   char* active_theme;
+  char* default_output;
   sqlite3* database;
   char* database_path;
   guint schema_version;
@@ -34,6 +35,7 @@ static const char introspection_xml[] =
     "    <property name='CursorTheme' type='s' access='readwrite'/>"
     "    <property name='Wallpaper' type='s' access='readwrite'/>"
     "    <property name='ActiveTheme' type='s' access='readwrite'/>"
+    "    <property name='DefaultOutput' type='s' access='readwrite'/>"
     "    <method name='GetWallpaperForOutput'>"
     "      <arg name='output_name' type='s' direction='in'/>"
     "      <arg name='wallpaper_path' type='s' direction='out'/>"
@@ -59,6 +61,7 @@ static const char* property_value(Settingsd* settings, const char* property) {
   if (g_strcmp0(property, "CursorTheme") == 0) return settings->cursor_theme;
   if (g_strcmp0(property, "Wallpaper") == 0) return settings->wallpaper;
   if (g_strcmp0(property, "ActiveTheme") == 0) return settings->active_theme;
+  if (g_strcmp0(property, "DefaultOutput") == 0) return settings->default_output;
   return NULL;
 }
 
@@ -69,6 +72,7 @@ static const char* property_default(const char* property) {
   if (g_strcmp0(property, "CursorTheme") == 0) return "Adwaita";
   if (g_strcmp0(property, "Wallpaper") == 0) return "";
   if (g_strcmp0(property, "ActiveTheme") == 0) return "";
+  if (g_strcmp0(property, "DefaultOutput") == 0) return "";
   return NULL;
 }
 
@@ -119,6 +123,8 @@ static gboolean validate_value(const char* property, const char* value,
     valid = *value == '\0' || g_path_is_absolute(value);
   else if (g_strcmp0(property, "ActiveTheme") == 0)
     valid = valid_active_theme(value);
+  else if (g_strcmp0(property, "DefaultOutput") == 0)
+    valid = value != NULL && (*value == '\0' || valid_output_name(value));
   if (!valid)
     g_set_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
                 "Invalid value for %s", property);
@@ -481,10 +487,12 @@ static gboolean database_open(Settingsd* settings, GError** error) {
 
 static gboolean database_load(Settingsd* settings, GError** error) {
   const char* properties[] = {"GtkTheme", "IconTheme", "ColorScheme",
-                              "CursorTheme", "Wallpaper", "ActiveTheme"};
+                              "CursorTheme", "Wallpaper", "ActiveTheme",
+                              "DefaultOutput"};
   char** targets[] = {&settings->gtk_theme, &settings->icon_theme,
                       &settings->color_scheme, &settings->cursor_theme,
-                      &settings->wallpaper, &settings->active_theme};
+                      &settings->wallpaper, &settings->active_theme,
+                      &settings->default_output};
 
   for (guint i = 0; i < G_N_ELEMENTS(properties); i++) {
     char* value = NULL;
@@ -518,6 +526,8 @@ static gboolean set_property_value(Settingsd* settings, const char* property,
     target = &settings->wallpaper;
   else if (g_strcmp0(property, "ActiveTheme") == 0)
     target = &settings->active_theme;
+  else if (g_strcmp0(property, "DefaultOutput") == 0)
+    target = &settings->default_output;
   if (target == NULL) return FALSE;
 
   if (g_strcmp0(*target, value) == 0) return FALSE;
@@ -529,7 +539,8 @@ static gboolean set_property_value(Settingsd* settings, const char* property,
 static gboolean apply_property(Settingsd* settings, const char* property,
                                const char* value, GError** error) {
   const char* current = property_value(settings, property);
-  const gboolean sync_legacy = g_strcmp0(property, "ActiveTheme") != 0;
+  const gboolean sync_legacy = g_strcmp0(property, "ActiveTheme") != 0 &&
+                               g_strcmp0(property, "DefaultOutput") != 0;
   char* previous;
 
   if (current == NULL) {
@@ -793,6 +804,7 @@ int main(void) {
       .cursor_theme = g_strdup("Adwaita"),
       .wallpaper = g_strdup(""),
       .active_theme = g_strdup(""),
+      .default_output = g_strdup(""),
   };
   if (!database_open(&settings, &error) || !database_load(&settings, &error)) {
     g_printerr("Unable to initialize settings database: %s\n",
@@ -808,6 +820,7 @@ int main(void) {
     g_free(settings.cursor_theme);
     g_free(settings.wallpaper);
     g_free(settings.active_theme);
+    g_free(settings.default_output);
     return 1;
   }
   if (!sync_compatibility(&settings, &error)) {
@@ -823,6 +836,7 @@ int main(void) {
     g_free(settings.cursor_theme);
     g_free(settings.wallpaper);
     g_free(settings.active_theme);
+    g_free(settings.default_output);
     return 1;
   }
   {
@@ -875,5 +889,6 @@ int main(void) {
   g_free(settings.cursor_theme);
   g_free(settings.wallpaper);
   g_free(settings.active_theme);
+  g_free(settings.default_output);
   return 0;
 }
