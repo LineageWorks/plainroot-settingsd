@@ -121,3 +121,7 @@ D-Bus activation. A real keyfile-backend test also covers external theme writes,
 short-lived clients, unrelated cursor updates, and daemon restart. With `Xvfb` and `dbus-run-session` installed, a private display
 and session bus test bridge cleanup and repeated attachment. No test changes
 the running desktop's settings.
+
+## License
+
+Copyright © 2026 Alexei Nasra. This project is licensed under the GNU General Public License, version 3 or any later version. See [LICENSE](LICENSE).
