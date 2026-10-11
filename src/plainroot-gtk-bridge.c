@@ -1,19 +1,19 @@
-#include <lattice/gtk-bridge.h>
+#include <plainroot/gtk-bridge.h>
 
 #include <gio/gio.h>
 
-#define BUS_NAME "org.lattice.Settingsd"
-#define OBJECT_PATH "/org/lattice/Settingsd"
-#define INTERFACE_NAME "org.lattice.Settingsd"
+#define BUS_NAME "org.plainroot.Settingsd"
+#define OBJECT_PATH "/org/plainroot/Settingsd"
+#define INTERFACE_NAME "org.plainroot.Settingsd"
 
 typedef struct {
   GdkDisplay* display;
   gulong changed_handler;
   GDBusProxy* proxy;
   GtkCssProvider* css;
-} LatticeGtkBridge;
+} PlainrootDEGtkBridge;
 
-static void replace_css(LatticeGtkBridge* bridge) {
+static void replace_css(PlainrootDEGtkBridge* bridge) {
   GdkDisplay* display = bridge->display;
   GVariant* value = g_dbus_proxy_get_cached_property(bridge->proxy, "GtkTheme");
   const char* theme_name =
@@ -31,18 +31,18 @@ static void replace_css(LatticeGtkBridge* bridge) {
   if (value != NULL) g_variant_unref(value);
 }
 
-static void apply_state(LatticeGtkBridge* bridge) { replace_css(bridge); }
+static void apply_state(PlainrootDEGtkBridge* bridge) { replace_css(bridge); }
 
 static void properties_changed(GDBusProxy* proxy, GVariant* changed,
                                GStrv invalidated, gpointer user_data) {
-  LatticeGtkBridge* bridge = user_data;
+  PlainrootDEGtkBridge* bridge = user_data;
   (void)proxy;
   (void)changed;
   (void)invalidated;
   apply_state(bridge);
 }
 
-static void bridge_free(LatticeGtkBridge* bridge) {
+static void bridge_free(PlainrootDEGtkBridge* bridge) {
   if (bridge->changed_handler != 0)
     g_signal_handler_disconnect(bridge->proxy, bridge->changed_handler);
   if (bridge->css != NULL)
@@ -77,9 +77,9 @@ static char* selected_icon_theme(void) {
   return g_strdup("Adwaita");
 }
 
-static gboolean bridge_create(GtkWidget* widget, LatticeGtkBridge** result,
+static gboolean bridge_create(GtkWidget* widget, PlainrootDEGtkBridge** result,
                               GError** error) {
-  LatticeGtkBridge* bridge = g_new0(LatticeGtkBridge, 1);
+  PlainrootDEGtkBridge* bridge = g_new0(PlainrootDEGtkBridge, 1);
   bridge->display = g_object_ref(gtk_widget_get_display(widget));
   bridge->proxy = g_dbus_proxy_new_for_bus_sync(
       G_BUS_TYPE_SESSION, G_DBUS_PROXY_FLAGS_NONE, NULL, BUS_NAME, OBJECT_PATH,
@@ -95,10 +95,10 @@ static gboolean bridge_create(GtkWidget* widget, LatticeGtkBridge** result,
 /* The widget owns both the one-shot provider and any active subscription.
  * Replacing its data tears down the previous provider/subscription first. */
 static gboolean attach_bridge(GtkWidget* widget, gboolean watch, GError** error) {
-  LatticeGtkBridge* bridge;
+  PlainrootDEGtkBridge* bridge;
   g_return_val_if_fail(GTK_IS_WIDGET(widget), FALSE);
   if (!bridge_create(widget, &bridge, error)) return FALSE;
-  g_object_set_data_full(G_OBJECT(widget), "lattice-gtk-bridge", bridge,
+  g_object_set_data_full(G_OBJECT(widget), "plainroot-gtk-bridge", bridge,
                          (GDestroyNotify)bridge_free);
   apply_state(bridge);
   if (watch)
@@ -108,15 +108,15 @@ static gboolean attach_bridge(GtkWidget* widget, gboolean watch, GError** error)
   return TRUE;
 }
 
-gboolean lattice_gtk_bridge_apply(GtkWidget* widget, GError** error) {
+gboolean plainroot_gtk_bridge_apply(GtkWidget* widget, GError** error) {
   return attach_bridge(widget, FALSE, error);
 }
 
-gboolean lattice_gtk_bridge_watch(GtkWidget* widget, GError** error) {
+gboolean plainroot_gtk_bridge_watch(GtkWidget* widget, GError** error) {
   return attach_bridge(widget, TRUE, error);
 }
 
-GtkWidget* lattice_gtk_bridge_new_icon(const char* name, int size) {
+GtkWidget* plainroot_gtk_bridge_new_icon(const char* name, int size) {
   GtkIconTheme* theme = gtk_icon_theme_new();
   GtkIconPaintable* paintable;
   GtkWidget* image;

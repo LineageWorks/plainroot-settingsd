@@ -1,18 +1,18 @@
-# lattice-settingsd
+# plainroot-settingsd
 
-Session settings service for LatticeDesktop on PraxionLinux. It is a
+Session settings service for PlainrootDE on PlainrootOS. It is a
 background service, not a toolkit application.
 
 ## Service identity
 
-- D-Bus name and interface: `org.lattice.Settingsd`
-- Object path: `/org/lattice/Settingsd`
-- User unit: `lattice-settingsd.service`
-- Database: `$XDG_DATA_HOME/lattice/settingsd/settings.db`
+- D-Bus name and interface: `org.plainroot.Settingsd`
+- Object path: `/org/plainroot/Settingsd`
+- User unit: `plainroot-settingsd.service`
+- Database: `$XDG_DATA_HOME/plainroot/settingsd/settings.db`
 
-Applications should use the typed `lattice-settings-client` API rather than
+Applications should use the typed `plainroot-settings-client` API rather than
 implementing D-Bus calls directly. The service executable is
-`lattice-settingsd`.
+`plainroot-settingsd`.
 
 ## Settings and compatibility outputs
 
@@ -26,13 +26,13 @@ method restores the selected property to its default.
 
 `GetWallpaperForOutput` and `SetWallpaperForOutput` read and persist wallpaper
 assignments keyed by stable Wayland output names. Updates emit
-`WallpaperForOutputChanged`; `lattice-wallpaperd` applies them to matching
+`WallpaperForOutputChanged`; `plainroot-wallpaperd` applies them to matching
 outputs while it is running. These assignments are separate from the legacy
-global `Wallpaper` property. New clients should use `lattice-settings-client`
+global `Wallpaper` property. New clients should use `plainroot-settings-client`
 for both APIs.
 
 `ActiveTheme` stores the selected generated-theme ID. Theme bundles remain
-owned by `lattice-appearance`; the settings daemon persists only the active
+owned by `plainroot-appearance`; the settings daemon persists only the active
 ID. `ColorScheme` continues to update the compatible GTK color preference.
 
 Values are persisted in SQLite. The service validates theme names,
@@ -58,13 +58,13 @@ For GTK4/libadwaita applications, an optional bridge provides live CSS and
 icon-theme updates. Build it with `-Dbuild_gtk_bridge=true`:
 
 ```c
-#include <lattice/gtk-bridge.h>
+#include <plainroot/gtk-bridge.h>
 
-lattice_gtk_bridge_watch(GTK_WIDGET(window), &error);
-GtkWidget *sun = lattice_gtk_bridge_new_icon("weather-clear-symbolic", 24);
+plainroot_gtk_bridge_watch(GTK_WIDGET(window), &error);
+GtkWidget *sun = plainroot_gtk_bridge_new_icon("weather-clear-symbolic", 24);
 ```
 
-The library loads shared GTK4 CSS and listens for `lattice-settingsd`
+The library loads shared GTK4 CSS and listens for `plainroot-settingsd`
 property changes. Its icon helper resolves icons from the settingsd-selected
 theme without changing the process-wide GTK icon-theme singleton. This application-side
 step is required because GTK4/libadwaita does not provide a supported way for
@@ -79,7 +79,7 @@ target and can be omitted by toolkit-native installations.
 ```sh
 meson setup builddir --prefix=/usr
 meson compile -C builddir
-./builddir/lattice-settingsd
+./builddir/plainroot-settingsd
 ```
 
 To build the GTK bridge as well:

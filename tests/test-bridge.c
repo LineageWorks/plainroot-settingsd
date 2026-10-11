@@ -1,22 +1,22 @@
-#include "../src/lattice-gtk-bridge.c"
+#include "../src/plainroot-gtk-bridge.c"
 
 static void lifetime(void) {
   GError* error = NULL;
   GtkWidget* widget = g_object_ref_sink(gtk_label_new("Test"));
-  g_assert_true(lattice_gtk_bridge_watch(widget, &error));
+  g_assert_true(plainroot_gtk_bridge_watch(widget, &error));
   g_assert_no_error(error);
-  LatticeGtkBridge* bridge = g_object_get_data(G_OBJECT(widget), "lattice-gtk-bridge");
+  PlainrootDEGtkBridge* bridge = g_object_get_data(G_OBJECT(widget), "plainroot-gtk-bridge");
   GDBusProxy* old_proxy = g_object_ref(bridge->proxy);
   gulong old_handler = bridge->changed_handler;
   gpointer old_css = bridge->css;
   g_object_add_weak_pointer(G_OBJECT(old_css), &old_css);
-  g_assert_true(lattice_gtk_bridge_watch(widget, &error));
+  g_assert_true(plainroot_gtk_bridge_watch(widget, &error));
   g_assert_no_error(error);
   g_assert_null(old_css);
   g_assert_false(g_signal_handler_is_connected(old_proxy, old_handler));
   g_object_unref(old_proxy);
 
-  bridge = g_object_get_data(G_OBJECT(widget), "lattice-gtk-bridge");
+  bridge = g_object_get_data(G_OBJECT(widget), "plainroot-gtk-bridge");
   GDBusProxy* proxy = g_object_ref(bridge->proxy);
   gulong handler = bridge->changed_handler;
   gpointer css = bridge->css;

@@ -1,11 +1,11 @@
 [Unit]
-Description=Lattice session settings daemon
+Description=PlainrootDE session settings daemon
 After=graphical-session.target
 
 [Service]
 Type=dbus
-BusName=org.lattice.Settingsd
-ExecStart=@BINDIR@/lattice-settingsd
+BusName=org.plainroot.Settingsd
+ExecStart=@BINDIR@/plainroot-settingsd
 Restart=on-failure
 RestartSec=2s
 

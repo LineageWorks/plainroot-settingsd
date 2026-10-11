@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.plainroot.Settingsd
+Exec=@BINDIR@/plainroot-settingsd
