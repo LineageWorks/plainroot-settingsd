@@ -15,7 +15,7 @@ def command(*args):
 
 def bus(method, *args):
     return command('gdbus', 'call', '--session', '--dest', 'org.plainroot.Settingsd',
-                   '--object-path', '/org.plainroot.Settingsd', '--method',
+                   '--object-path', '/org/plainroot/Settingsd', '--method',
                    'org.freedesktop.DBus.Properties.' + method,
                    'org.plainroot.Settingsd', *args)
 
@@ -111,7 +111,7 @@ if sys.argv[1] == '--client':
             bus('Set', 'GtkTheme', "<'plainroot-appearance-persistence-dark'>")
             assert 'plainroot-appearance-persistence-dark' in gtk4.read_text()
             command('gdbus', 'call', '--session', '--dest', 'org.plainroot.Settingsd',
-                    '--object-path', '/org.plainroot.Settingsd', '--method',
+                    '--object-path', '/org/plainroot/Settingsd', '--method',
                     'org.plainroot.Settingsd.Reset', 'GtkTheme')
             assert 'Adwaita' in bus('Get', 'GtkTheme')
             assert gget('gtk-theme') == "'Adwaita'"

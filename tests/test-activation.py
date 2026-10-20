@@ -12,7 +12,7 @@ import tempfile
 def call(method, *args):
     return subprocess.check_output([
         "gdbus", "call", "--session", "--dest", "org.plainroot.Settingsd",
-        "--object-path", "/org.plainroot.Settingsd", "--method",
+        "--object-path", "/org/plainroot/Settingsd", "--method",
         "org.freedesktop.DBus.Properties." + method, "org.plainroot.Settingsd",
         *args], text=True, timeout=10)
 
