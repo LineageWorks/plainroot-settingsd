@@ -24,6 +24,12 @@ read/write and emit standard
 `org.freedesktop.DBus.Properties::PropertiesChanged` signals. The `Reset`
 method restores the selected property to its default.
 
+`GetSelectionSnapshot` returns `ActiveTheme`, `ColorScheme`, and
+`DefaultOutput` together in one service dispatch. It backs
+`plainroot-ctl settings list --values`; per-output wallpaper assignments are
+intentionally not part of this snapshot. It is a coherent read at one point in
+the service event loop; it does not make separate property writes transactional.
+
 `GetWallpaperForOutput` and `SetWallpaperForOutput` read and persist wallpaper
 assignments keyed by stable Wayland output names. Updates emit
 `WallpaperForOutputChanged`; `plainroot-wallpaperd` applies them to matching
@@ -38,6 +44,11 @@ ID. `ColorScheme` continues to update the compatible GTK color preference.
 Values are persisted in SQLite. The service validates theme names,
 color-scheme values, output names, and absolute wallpaper paths, and only
 permits the Unix user owning the session to change settings.
+
+Service failures use stable D-Bus error names under
+`org.plainroot.Settingsd.Error`: `InvalidArgument`, `PermissionDenied`,
+`StorageFailure`, and `OperationFailed`. The settings client maps these names
+to typed result values; callers should not infer categories from error text.
 
 As a compatibility bridge, each update writes GTK3 and GTK4
 `settings.ini` files under `$XDG_CONFIG_HOME`. If the GNOME interface schema

@@ -8,6 +8,14 @@
 #define BUS_NAME "org.plainroot.Settingsd"
 #define OBJECT_PATH "/org/plainroot/Settingsd"
 #define INTERFACE_NAME "org.plainroot.Settingsd"
+#define ERROR_INVALID_ARGUMENT "org.plainroot.Settingsd.Error.InvalidArgument"
+#define ERROR_PERMISSION_DENIED "org.plainroot.Settingsd.Error.PermissionDenied"
+#define ERROR_STORAGE_FAILURE "org.plainroot.Settingsd.Error.StorageFailure"
+#define ERROR_OPERATION_FAILED "org.plainroot.Settingsd.Error.OperationFailed"
+
+static GQuark storage_error_quark(void) {
+  return g_quark_from_static_string("plainroot-settings-storage-error");
+}
 
 typedef struct {
   GMainLoop* loop;
@@ -36,6 +44,11 @@ static const char introspection_xml[] =
     "    <property name='Wallpaper' type='s' access='readwrite'/>"
     "    <property name='ActiveTheme' type='s' access='readwrite'/>"
     "    <property name='DefaultOutput' type='s' access='readwrite'/>"
+    "    <method name='GetSelectionSnapshot'>"
+    "      <arg name='active_theme' type='s' direction='out'/>"
+    "      <arg name='color_scheme' type='s' direction='out'/>"
+    "      <arg name='default_output' type='s' direction='out'/>"
+    "    </method>"
     "    <method name='GetWallpaperForOutput'>"
     "      <arg name='output_name' type='s' direction='in'/>"
     "      <arg name='wallpaper_path' type='s' direction='out'/>"
@@ -78,8 +91,49 @@ static const char* property_default(const char* property) {
 
 static void database_error(GError** error, sqlite3* database,
                            const char* operation) {
-  g_set_error(error, G_IO_ERROR, G_IO_ERROR_FAILED, "%s: %s", operation,
+  g_set_error(error, storage_error_quark(), 1, "%s: %s", operation,
               sqlite3_errmsg(database));
+}
+
+static char* settings_error_name(const GError* error) {
+  char* remote_name;
+  if (error == NULL) return g_strdup(ERROR_OPERATION_FAILED);
+  remote_name = g_dbus_error_get_remote_error(error);
+  if (remote_name != NULL) return remote_name;
+  if (error->domain == G_IO_ERROR) {
+    if (error->code == G_IO_ERROR_INVALID_ARGUMENT)
+      return g_strdup(ERROR_INVALID_ARGUMENT);
+    if (error->code == G_IO_ERROR_PERMISSION_DENIED)
+      return g_strdup(ERROR_PERMISSION_DENIED);
+    if (error->code == G_IO_ERROR_TIMED_OUT)
+      return g_strdup("org.freedesktop.DBus.Error.Timeout");
+  }
+  if (error->domain == G_FILE_ERROR ||
+      error->domain == G_KEY_FILE_ERROR ||
+      error->domain == storage_error_quark())
+    return g_strdup(ERROR_STORAGE_FAILURE);
+  return g_strdup(ERROR_OPERATION_FAILED);
+}
+
+static void return_settings_error(GDBusMethodInvocation* invocation,
+                                 const GError* error) {
+  char* error_name = settings_error_name(error);
+  g_dbus_method_invocation_return_dbus_error(
+      invocation, error_name,
+      error != NULL ? error->message : "Settings operation failed");
+  g_free(error_name);
+}
+
+static void normalize_settings_error(GError** error) {
+  char* error_name;
+  char* message;
+  if (error == NULL || *error == NULL) return;
+  error_name = settings_error_name(*error);
+  message = g_strdup((*error)->message);
+  g_clear_error(error);
+  g_dbus_error_set_dbus_error(error, error_name, message, NULL);
+  g_free(error_name);
+  g_free(message);
 }
 
 static gboolean valid_theme_name(const char* value) {
@@ -612,6 +666,13 @@ static void method_call(GDBusConnection* connection, const char* sender,
 
   (void)object_path;
   (void)interface_name;
+  if (g_strcmp0(method_name, "GetSelectionSnapshot") == 0) {
+    g_dbus_method_invocation_return_value(
+        invocation,
+        g_variant_new("(sss)", settings->active_theme,
+                      settings->color_scheme, settings->default_output));
+    return;
+  }
   if (g_strcmp0(method_name, "GetWallpaperForOutput") == 0) {
     const char* output_name;
     char* key;
@@ -619,15 +680,14 @@ static void method_call(GDBusConnection* connection, const char* sender,
     GError* error = NULL;
     g_variant_get(parameters, "(&s)", &output_name);
     if (!valid_output_name(output_name)) {
-      g_dbus_method_invocation_return_error(
-          invocation, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
-          "Invalid output name");
+      g_dbus_method_invocation_return_dbus_error(
+          invocation, ERROR_INVALID_ARGUMENT, "Invalid output name");
       return;
     }
     key = output_wallpaper_key(output_name);
     if (!database_load_value(settings, key, &value, &error)) {
       g_free(key);
-      g_dbus_method_invocation_return_gerror(invocation, error);
+      return_settings_error(invocation, error);
       g_clear_error(&error);
       return;
     }
@@ -646,20 +706,20 @@ static void method_call(GDBusConnection* connection, const char* sender,
     g_variant_get(parameters, "(&s&s)", &output_name, &wallpaper_path);
     if (!valid_output_name(output_name) ||
         (*wallpaper_path != '\0' && !g_path_is_absolute(wallpaper_path))) {
-      g_dbus_method_invocation_return_error(
-          invocation, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
+      g_dbus_method_invocation_return_dbus_error(
+          invocation, ERROR_INVALID_ARGUMENT,
           "Output names must be stable identifiers and wallpaper paths must be absolute");
       return;
     }
     if (!authorize_write(connection, sender, &error)) {
-      g_dbus_method_invocation_return_gerror(invocation, error);
+      return_settings_error(invocation, error);
       g_clear_error(&error);
       return;
     }
     key = output_wallpaper_key(output_name);
     if (!database_load_value(settings, key, &previous, &error)) {
       g_free(key);
-      g_dbus_method_invocation_return_gerror(invocation, error);
+      return_settings_error(invocation, error);
       g_clear_error(&error);
       return;
     }
@@ -667,7 +727,7 @@ static void method_call(GDBusConnection* connection, const char* sender,
       if (!database_save(settings, key, wallpaper_path, &error)) {
         g_free(key);
         g_free(previous);
-        g_dbus_method_invocation_return_gerror(invocation, error);
+        return_settings_error(invocation, error);
         g_clear_error(&error);
         return;
       }
@@ -684,19 +744,20 @@ static void method_call(GDBusConnection* connection, const char* sender,
     GError* error = NULL;
     g_variant_get(parameters, "(&s)", &property);
     if (!authorize_write(connection, sender, &error)) {
-      g_dbus_method_invocation_return_gerror(invocation, error);
+      return_settings_error(invocation, error);
       g_clear_error(&error);
       return;
     }
     if (property_value(settings, property) == NULL) {
-      g_dbus_method_invocation_return_error(invocation, G_IO_ERROR,
-                                            G_IO_ERROR_INVALID_ARGUMENT,
-                                            "Unknown property: %s", property);
+      char* message = g_strdup_printf("Unknown property: %s", property);
+      g_dbus_method_invocation_return_dbus_error(
+          invocation, ERROR_INVALID_ARGUMENT, message);
+      g_free(message);
       return;
     }
     const char* value = property_default(property);
     if (!apply_property(settings, property, value, &error)) {
-      g_dbus_method_invocation_return_gerror(invocation, error);
+      return_settings_error(invocation, error);
       g_clear_error(&error);
       return;
     }
@@ -704,9 +765,10 @@ static void method_call(GDBusConnection* connection, const char* sender,
     g_dbus_method_invocation_return_value(invocation, NULL);
     return;
   }
-  g_dbus_method_invocation_return_error(invocation, G_IO_ERROR,
-                                        G_IO_ERROR_NOT_SUPPORTED,
-                                        "Unsupported method: %s", method_name);
+  char* message = g_strdup_printf("Unsupported method: %s", method_name);
+  g_dbus_method_invocation_return_dbus_error(
+      invocation, ERROR_OPERATION_FAILED, message);
+  g_free(message);
 }
 
 static GVariant* get_property(GDBusConnection* connection, const char* sender,
@@ -724,6 +786,7 @@ static GVariant* get_property(GDBusConnection* connection, const char* sender,
   if (value == NULL) {
     g_set_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
                 "Unknown property: %s", property_name);
+    normalize_settings_error(error);
     return NULL;
   }
   return g_variant_new_string(value);
@@ -743,19 +806,26 @@ static gboolean set_property(GDBusConnection* connection, const char* sender,
   if (!g_variant_is_of_type(value, G_VARIANT_TYPE_STRING)) {
     g_set_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
                 "Setting values must be strings");
+    normalize_settings_error(error);
     return FALSE;
   }
   text = g_variant_get_string(value, NULL);
   if (property_value(settings, property_name) == NULL) {
     g_set_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
                 "Unknown property: %s", property_name);
+    normalize_settings_error(error);
     return FALSE;
   }
   if (!authorize_write(connection, sender, error) ||
-      !validate_value(property_name, text, error))
+      !validate_value(property_name, text, error)) {
+    normalize_settings_error(error);
     return FALSE;
+  }
   gboolean changed = g_strcmp0(property_value(settings, property_name), text) != 0;
-  if (!apply_property(settings, property_name, text, error)) return FALSE;
+  if (!apply_property(settings, property_name, text, error)) {
+    normalize_settings_error(error);
+    return FALSE;
+  }
   if (changed)
     emit_property_changed(connection, property_name, text);
   return TRUE;
