@@ -40,7 +40,7 @@ endif
 
 settingsd_executable = executable(
   'plainroot-settingsd',
-  'src/settingsd.c',
+  ['src/settingsd.c', 'src/settingsd_appearance.c'],
   dependencies: [glib, sqlite],
   install: true,
 )
@@ -67,7 +67,8 @@ install_data(dbus_service,
   install_dir: get_option('datadir') / 'dbus-1/services')
 
 python = find_program('python3')
-settings_test = executable('test-settings', 'tests/test-settings.c',
+settings_test = executable('test-settings',
+  ['tests/test-settings.c', 'src/settingsd_appearance.c'],
   dependencies: [glib, sqlite])
 test('settings preservation and rollback', python,
   args: [files('tests/run-isolated.py'), settings_test])

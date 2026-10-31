@@ -1,5 +1,6 @@
 #include <gio/gio.h>
 #include <glib/gstdio.h>
+#include "settingsd_internal.h"
 #include <errno.h>
 #include <string.h>
 #include <sqlite3.h>
@@ -17,23 +18,6 @@ static GQuark storage_error_quark(void) {
   return g_quark_from_static_string("plainroot-settings-storage-error");
 }
 
-typedef struct {
-  GMainLoop* loop;
-  GDBusNodeInfo* introspection;
-  char* gtk_theme;
-  char* icon_theme;
-  char* color_scheme;
-  char* cursor_theme;
-  char* wallpaper;
-  char* active_theme;
-  char* default_output;
-  sqlite3* database;
-  char* database_path;
-  guint schema_version;
-  GSettings* interface_settings;
-  GDBusConnection* connection;
-} Settingsd;
-
 static const char introspection_xml[] =
     "<node>"
     "  <interface name='org.plainroot.Settingsd'>"
@@ -48,6 +32,24 @@ static const char introspection_xml[] =
     "      <arg name='active_theme' type='s' direction='out'/>"
     "      <arg name='color_scheme' type='s' direction='out'/>"
     "      <arg name='default_output' type='s' direction='out'/>"
+    "    </method>"
+    "    <method name='GetAppearanceSnapshot'>"
+    "      <arg name='output_name' type='s' direction='in'/>"
+    "      <arg name='active_theme' type='s' direction='out'/>"
+    "      <arg name='gtk_theme' type='s' direction='out'/>"
+    "      <arg name='color_scheme' type='s' direction='out'/>"
+    "      <arg name='wallpaper_path' type='s' direction='out'/>"
+    "    </method>"
+    "    <method name='ApplyAppearance'>"
+    "      <arg name='expected_active_theme' type='s' direction='in'/>"
+    "      <arg name='expected_gtk_theme' type='s' direction='in'/>"
+    "      <arg name='expected_color_scheme' type='s' direction='in'/>"
+    "      <arg name='expected_wallpaper_path' type='s' direction='in'/>"
+    "      <arg name='active_theme' type='s' direction='in'/>"
+    "      <arg name='gtk_theme' type='s' direction='in'/>"
+    "      <arg name='color_scheme' type='s' direction='in'/>"
+    "      <arg name='output_name' type='s' direction='in'/>"
+    "      <arg name='wallpaper_path' type='s' direction='in'/>"
     "    </method>"
     "    <method name='GetWallpaperForOutput'>"
     "      <arg name='output_name' type='s' direction='in'/>"
@@ -89,8 +91,8 @@ static const char* property_default(const char* property) {
   return NULL;
 }
 
-static void database_error(GError** error, sqlite3* database,
-                           const char* operation) {
+void database_error(GError** error, sqlite3* database,
+                    const char* operation) {
   g_set_error(error, storage_error_quark(), 1, "%s: %s", operation,
               sqlite3_errmsg(database));
 }
@@ -115,8 +117,8 @@ static char* settings_error_name(const GError* error) {
   return g_strdup(ERROR_OPERATION_FAILED);
 }
 
-static void return_settings_error(GDBusMethodInvocation* invocation,
-                                 const GError* error) {
+void return_settings_error(GDBusMethodInvocation* invocation,
+                           const GError* error) {
   char* error_name = settings_error_name(error);
   g_dbus_method_invocation_return_dbus_error(
       invocation, error_name,
@@ -153,7 +155,7 @@ static gboolean valid_active_theme(const char* value) {
   return TRUE;
 }
 
-static gboolean valid_output_name(const char* value) {
+gboolean valid_output_name(const char* value) {
   if (value == NULL || *value == '\0' || strlen(value) > 255) return FALSE;
   for (const char* p = value; *p != '\0'; p++)
     if (!g_ascii_isalnum(*p) && *p != '-' && *p != '_' && *p != '.' &&
@@ -162,8 +164,8 @@ static gboolean valid_output_name(const char* value) {
   return TRUE;
 }
 
-static gboolean validate_value(const char* property, const char* value,
-                               GError** error) {
+gboolean validate_value(const char* property, const char* value,
+                        GError** error) {
   gboolean valid = FALSE;
   if (g_strcmp0(property, "ColorScheme") == 0)
     valid = g_strcmp0(value, "prefer-light") == 0 ||
@@ -185,8 +187,8 @@ static gboolean validate_value(const char* property, const char* value,
   return valid;
 }
 
-static gboolean authorize_write(GDBusConnection* connection, const char* sender,
-                                GError** error) {
+gboolean authorize_write(GDBusConnection* connection, const char* sender,
+                         GError** error) {
   GVariant* reply;
   guint32 uid;
   reply = g_dbus_connection_call_sync(
@@ -317,7 +319,7 @@ static gboolean write_compatibility_file(const char* path, const char* contents,
 /* Prepare every output before changing any file. On a write failure, restore
  * each successful write, including removing files that did not exist before.
  * This handles ordinary I/O failures, not a process/power failure mid-update. */
-static gboolean write_compatibility_files(Settingsd* settings, GError** error) {
+gboolean write_compatibility_files(Settingsd* settings, GError** error) {
   CompatibilityFile files[4] = {0};
   const char* paths[] = {"gtk-3.0/settings.ini", "gtk-4.0/settings.ini",
                          "xsettingsd/xsettingsd.conf", "glib-2.0/settings/keyfile"};
@@ -361,7 +363,7 @@ done:
   return result;
 }
 
-static void update_gsettings(Settingsd* settings) {
+void update_gsettings(Settingsd* settings) {
   GSettingsSchemaSource* source = g_settings_schema_source_get_default();
   GSettingsSchema* schema;
   GSettings* gsettings;
@@ -388,14 +390,14 @@ static gboolean sync_compatibility(Settingsd* settings, GError** error) {
   return TRUE;
 }
 
-static gboolean database_save(Settingsd* settings, const char* property,
-                              const char* value, GError** error);
-static gboolean set_property_value(Settingsd* settings, const char* property,
-                                   const char* value);
+gboolean database_save(Settingsd* settings, const char* property,
+                       const char* value, GError** error);
+gboolean set_property_value(Settingsd* settings, const char* property,
+                            const char* value);
 static gboolean apply_property(Settingsd* settings, const char* property,
                                const char* value, GError** error);
-static void emit_property_changed(GDBusConnection* connection,
-                                  const char* property, const char* value);
+void emit_property_changed(GDBusConnection* connection,
+                           const char* property, const char* value);
 
 static void gsettings_changed(GSettings* gsettings, const char* key,
                               gpointer user_data) {
@@ -454,8 +456,8 @@ static void gsettings_changed(GSettings* gsettings, const char* key,
   g_free(value);
 }
 
-static gboolean database_save(Settingsd* settings, const char* property,
-                              const char* value, GError** error) {
+gboolean database_save(Settingsd* settings, const char* property,
+                       const char* value, GError** error) {
   sqlite3_stmt* statement = NULL;
   int status = sqlite3_prepare_v2(
       settings->database,
@@ -477,8 +479,8 @@ static gboolean database_save(Settingsd* settings, const char* property,
   return TRUE;
 }
 
-static gboolean database_load_value(Settingsd* settings, const char* property,
-                                    char** value, GError** error) {
+gboolean database_load_value(Settingsd* settings, const char* property,
+                             char** value, GError** error) {
   sqlite3_stmt* statement = NULL;
   int status = sqlite3_prepare_v2(settings->database,
                                   "SELECT value FROM settings WHERE key = ?",
@@ -564,8 +566,8 @@ static gboolean database_load(Settingsd* settings, GError** error) {
   return TRUE;
 }
 
-static gboolean set_property_value(Settingsd* settings, const char* property,
-                                   const char* value) {
+gboolean set_property_value(Settingsd* settings, const char* property,
+                            const char* value) {
   char** target = NULL;
 
   if (g_strcmp0(property, "GtkTheme") == 0)
@@ -627,8 +629,8 @@ static gboolean apply_property(Settingsd* settings, const char* property,
   return TRUE;
 }
 
-static void emit_property_changed(GDBusConnection* connection,
-                                  const char* property, const char* value) {
+void emit_property_changed(GDBusConnection* connection,
+                           const char* property, const char* value) {
   GVariantBuilder changed;
   GVariantBuilder invalidated;
 
@@ -645,9 +647,9 @@ static void emit_property_changed(GDBusConnection* connection,
       NULL);
 }
 
-static void emit_wallpaper_for_output_changed(GDBusConnection* connection,
-                                              const char* output_name,
-                                              const char* wallpaper_path) {
+void emit_wallpaper_for_output_changed(GDBusConnection* connection,
+                                       const char* output_name,
+                                       const char* wallpaper_path) {
   g_dbus_connection_emit_signal(
       connection, NULL, OBJECT_PATH, INTERFACE_NAME,
       "WallpaperForOutputChanged",
@@ -666,6 +668,9 @@ static void method_call(GDBusConnection* connection, const char* sender,
 
   (void)object_path;
   (void)interface_name;
+  if (settingsd_appearance_method_call(connection, sender, method_name,
+                                       parameters, invocation, settings))
+    return;
   if (g_strcmp0(method_name, "GetSelectionSnapshot") == 0) {
     g_dbus_method_invocation_return_value(
         invocation,

@@ -30,6 +30,16 @@ method restores the selected property to its default.
 intentionally not part of this snapshot. It is a coherent read at one point in
 the service event loop; it does not make separate property writes transactional.
 
+`GetAppearanceSnapshot` captures the active theme, GTK theme, color scheme,
+and optional wallpaper assignment for one output. `ApplyAppearance` compares
+those captured values and updates the generated-theme ID, GTK theme, color
+scheme, and optional output wallpaper in one SQLite transaction. A stale
+snapshot returns `org.plainroot.Settingsd.Error.Conflict`. Property and
+wallpaper notifications are emitted only after commit. GTK compatibility files
+are written before commit; restoration is attempted and reported if the
+database commit fails. They cannot participate in a crash-atomic transaction
+with SQLite.
+
 `GetWallpaperForOutput` and `SetWallpaperForOutput` read and persist wallpaper
 assignments keyed by stable Wayland output names. Updates emit
 `WallpaperForOutputChanged`; `plainroot-wallpaperd` applies them to matching
@@ -47,8 +57,9 @@ permits the Unix user owning the session to change settings.
 
 Service failures use stable D-Bus error names under
 `org.plainroot.Settingsd.Error`: `InvalidArgument`, `PermissionDenied`,
-`StorageFailure`, and `OperationFailed`. The settings client maps these names
-to typed result values; callers should not infer categories from error text.
+`StorageFailure`, `OperationFailed`, and `Conflict`. The settings client maps
+these names to typed result values; callers should not infer categories from
+error text.
 
 As a compatibility bridge, each update writes GTK3 and GTK4
 `settings.ini` files under `$XDG_CONFIG_HOME`. If the GNOME interface schema
