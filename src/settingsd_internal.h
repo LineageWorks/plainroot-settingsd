@@ -73,6 +73,10 @@ gboolean settingsd_wallpaper_method_call(
     GDBusConnection* connection, const char* sender, const char* method_name,
     GVariant* parameters, GDBusMethodInvocation* invocation,
     Settingsd* settings);
+gboolean settingsd_visualizer_method_call(
+    GDBusConnection* connection, const char* sender, const char* method_name,
+    GVariant* parameters, GDBusMethodInvocation* invocation,
+    Settingsd* settings);
 
 gboolean settingsd_appearance_method_call(
     GDBusConnection* connection, const char* sender, const char* method_name,

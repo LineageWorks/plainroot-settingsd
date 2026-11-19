@@ -56,6 +56,16 @@ render commands. The legacy global `Wallpaper` property is not a fallback for
 the typed per-output state. Consumers should use `plainroot-settings-client`
 rather than issuing D-Bus calls directly.
 
+`GetVisualizerState` and `ApplyVisualizerState` expose one session-global
+visualizer overlay preference set: enabled state, target output, source kind
+and stable PipeWire node name, built-in view, gain, theme-following or explicit
+accent color, and bar count. Apply takes an expected revision and a field mask;
+it persists all fields in one SQLite transaction and emits
+`VisualizerStateChanged` after a changed state commits. Empty output follows
+`DefaultOutput`; empty accent follows the active theme. The overlay process
+reads back the snapshot after notifications. Audio frames and rendering stay
+outside settingsd.
+
 `ActiveTheme` stores the selected generated-theme ID. Theme bundles remain
 owned by `plainroot-appearance`; the settings daemon persists only the active
 ID. `ColorScheme` continues to update the compatible GTK color preference.

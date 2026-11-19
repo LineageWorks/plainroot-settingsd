@@ -86,6 +86,33 @@ static const char introspection_xml[] =
     "      <arg name='output_name' type='s'/>"
     "      <arg name='revision' type='t'/>"
     "    </signal>"
+    "    <method name='GetVisualizerState'>"
+    "      <arg name='revision' type='t' direction='out'/>"
+    "      <arg name='enabled' type='b' direction='out'/>"
+    "      <arg name='output_name' type='s' direction='out'/>"
+    "      <arg name='source_kind' type='u' direction='out'/>"
+    "      <arg name='source_node_name' type='s' direction='out'/>"
+    "      <arg name='view' type='u' direction='out'/>"
+    "      <arg name='gain' type='d' direction='out'/>"
+    "      <arg name='accent_color' type='s' direction='out'/>"
+    "      <arg name='bar_count' type='u' direction='out'/>"
+    "    </method>"
+    "    <method name='ApplyVisualizerState'>"
+    "      <arg name='expected_revision' type='t' direction='in'/>"
+    "      <arg name='field_mask' type='u' direction='in'/>"
+    "      <arg name='enabled' type='b' direction='in'/>"
+    "      <arg name='output_name' type='s' direction='in'/>"
+    "      <arg name='source_kind' type='u' direction='in'/>"
+    "      <arg name='source_node_name' type='s' direction='in'/>"
+    "      <arg name='view' type='u' direction='in'/>"
+    "      <arg name='gain' type='d' direction='in'/>"
+    "      <arg name='accent_color' type='s' direction='in'/>"
+    "      <arg name='bar_count' type='u' direction='in'/>"
+    "      <arg name='revision' type='t' direction='out'/>"
+    "    </method>"
+    "    <signal name='VisualizerStateChanged'>"
+    "      <arg name='revision' type='t'/>"
+    "    </signal>"
     "    <method name='Reset'>"
     "      <arg name='key' type='s' direction='in'/>"
     "    </method>"
@@ -692,6 +719,9 @@ static void method_call(GDBusConnection* connection, const char* sender,
     return;
   if (settingsd_wallpaper_method_call(connection, sender, method_name,
                                       parameters, invocation, settings))
+    return;
+  if (settingsd_visualizer_method_call(connection, sender, method_name,
+                                       parameters, invocation, settings))
     return;
   if (g_strcmp0(method_name, "GetSelectionSnapshot") == 0) {
     g_dbus_method_invocation_return_value(
