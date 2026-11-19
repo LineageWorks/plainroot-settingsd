@@ -40,12 +40,21 @@ are written before commit; restoration is attempted and reported if the
 database commit fails. They cannot participate in a crash-atomic transaction
 with SQLite.
 
-`GetWallpaperForOutput` and `SetWallpaperForOutput` read and persist wallpaper
-assignments keyed by stable Wayland output names. Updates emit
-`WallpaperForOutputChanged`; `plainroot-wallpaperd` applies them to matching
-outputs while it is running. These assignments are separate from the legacy
-global `Wallpaper` property. New clients should use `plainroot-settings-client`
-for both APIs.
+`GetWallpaperForOutput` and `SetWallpaperForOutput` remain compatible
+path-only operations keyed by stable Wayland output names. They infer legacy
+image assignments and continue to emit `WallpaperForOutputChanged` when the
+image path changes.
+
+The typed `GetWallpaperState` and `ApplyWallpaperState` methods distinguish an
+unassigned output, an image path, and an explicit solid color. The snapshot
+also carries the wallpaper brightness-reactivity flag, gain, and a per-output
+revision. Apply compares that revision and writes the complete state in one
+SQLite transaction. A successful change emits `WallpaperStateChanged` after
+commit, including when only an effect preference changes. Settingsd stores
+these low-rate preferences; it does not carry audio samples, analysis data, or
+render commands. The legacy global `Wallpaper` property is not a fallback for
+the typed per-output state. Consumers should use `plainroot-settings-client`
+rather than issuing D-Bus calls directly.
 
 `ActiveTheme` stores the selected generated-theme ID. Theme bundles remain
 owned by `plainroot-appearance`; the settings daemon persists only the active

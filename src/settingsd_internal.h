@@ -21,6 +21,21 @@ typedef struct {
   GDBusConnection* connection;
 } Settingsd;
 
+typedef struct {
+  guint64 revision;
+  guint32 assignment_kind;
+  gboolean audio_reactive_enabled;
+  double audio_gain;
+  char* image_path;
+  char* solid_color;
+} SettingsdWallpaperState;
+
+enum {
+  SETTINGSD_WALLPAPER_NONE = 0,
+  SETTINGSD_WALLPAPER_IMAGE = 1,
+  SETTINGSD_WALLPAPER_SOLID = 2,
+};
+
 void database_error(GError** error, sqlite3* database,
                     const char* operation);
 void return_settings_error(GDBusMethodInvocation* invocation,
@@ -43,6 +58,21 @@ void emit_property_changed(GDBusConnection* connection,
 void emit_wallpaper_for_output_changed(GDBusConnection* connection,
                                        const char* output_name,
                                        const char* wallpaper_path);
+gboolean settingsd_wallpaper_state_load(
+    Settingsd* settings, const char* output_name,
+    SettingsdWallpaperState* state, GError** error);
+void settingsd_wallpaper_state_clear(SettingsdWallpaperState* state);
+gboolean settingsd_wallpaper_state_store_in_transaction(
+    Settingsd* settings, const char* output_name,
+    const SettingsdWallpaperState* current,
+    SettingsdWallpaperState* next, gboolean* changed, GError** error);
+void emit_wallpaper_state_changed(GDBusConnection* connection,
+                                  const char* output_name,
+                                  guint64 revision);
+gboolean settingsd_wallpaper_method_call(
+    GDBusConnection* connection, const char* sender, const char* method_name,
+    GVariant* parameters, GDBusMethodInvocation* invocation,
+    Settingsd* settings);
 
 gboolean settingsd_appearance_method_call(
     GDBusConnection* connection, const char* sender, const char* method_name,

@@ -59,9 +59,32 @@ static const char introspection_xml[] =
     "      <arg name='output_name' type='s' direction='in'/>"
     "      <arg name='wallpaper_path' type='s' direction='in'/>"
     "    </method>"
+    "    <method name='GetWallpaperState'>"
+    "      <arg name='output_name' type='s' direction='in'/>"
+    "      <arg name='revision' type='t' direction='out'/>"
+    "      <arg name='assignment_kind' type='u' direction='out'/>"
+    "      <arg name='audio_reactive_enabled' type='b' direction='out'/>"
+    "      <arg name='audio_gain' type='d' direction='out'/>"
+    "      <arg name='image_path' type='s' direction='out'/>"
+    "      <arg name='solid_color' type='s' direction='out'/>"
+    "    </method>"
+    "    <method name='ApplyWallpaperState'>"
+    "      <arg name='output_name' type='s' direction='in'/>"
+    "      <arg name='expected_revision' type='t' direction='in'/>"
+    "      <arg name='assignment_kind' type='u' direction='in'/>"
+    "      <arg name='audio_reactive_enabled' type='b' direction='in'/>"
+    "      <arg name='audio_gain' type='d' direction='in'/>"
+    "      <arg name='image_path' type='s' direction='in'/>"
+    "      <arg name='solid_color' type='s' direction='in'/>"
+    "      <arg name='revision' type='t' direction='out'/>"
+    "    </method>"
     "    <signal name='WallpaperForOutputChanged'>"
     "      <arg name='output_name' type='s'/>"
     "      <arg name='wallpaper_path' type='s'/>"
+    "    </signal>"
+    "    <signal name='WallpaperStateChanged'>"
+    "      <arg name='output_name' type='s'/>"
+    "      <arg name='revision' type='t'/>"
     "    </signal>"
     "    <method name='Reset'>"
     "      <arg name='key' type='s' direction='in'/>"
@@ -656,10 +679,6 @@ void emit_wallpaper_for_output_changed(GDBusConnection* connection,
       g_variant_new("(ss)", output_name, wallpaper_path), NULL);
 }
 
-static char* output_wallpaper_key(const char* output_name) {
-  return g_strdup_printf("WallpaperOutput:%s", output_name);
-}
-
 static void method_call(GDBusConnection* connection, const char* sender,
                         const char* object_path, const char* interface_name,
                         const char* method_name, GVariant* parameters,
@@ -671,77 +690,14 @@ static void method_call(GDBusConnection* connection, const char* sender,
   if (settingsd_appearance_method_call(connection, sender, method_name,
                                        parameters, invocation, settings))
     return;
+  if (settingsd_wallpaper_method_call(connection, sender, method_name,
+                                      parameters, invocation, settings))
+    return;
   if (g_strcmp0(method_name, "GetSelectionSnapshot") == 0) {
     g_dbus_method_invocation_return_value(
         invocation,
         g_variant_new("(sss)", settings->active_theme,
                       settings->color_scheme, settings->default_output));
-    return;
-  }
-  if (g_strcmp0(method_name, "GetWallpaperForOutput") == 0) {
-    const char* output_name;
-    char* key;
-    char* value = NULL;
-    GError* error = NULL;
-    g_variant_get(parameters, "(&s)", &output_name);
-    if (!valid_output_name(output_name)) {
-      g_dbus_method_invocation_return_dbus_error(
-          invocation, ERROR_INVALID_ARGUMENT, "Invalid output name");
-      return;
-    }
-    key = output_wallpaper_key(output_name);
-    if (!database_load_value(settings, key, &value, &error)) {
-      g_free(key);
-      return_settings_error(invocation, error);
-      g_clear_error(&error);
-      return;
-    }
-    g_free(key);
-    g_dbus_method_invocation_return_value(
-        invocation, g_variant_new("(s)", value == NULL ? "" : value));
-    g_free(value);
-    return;
-  }
-  if (g_strcmp0(method_name, "SetWallpaperForOutput") == 0) {
-    const char* output_name;
-    const char* wallpaper_path;
-    char* key;
-    char* previous = NULL;
-    GError* error = NULL;
-    g_variant_get(parameters, "(&s&s)", &output_name, &wallpaper_path);
-    if (!valid_output_name(output_name) ||
-        (*wallpaper_path != '\0' && !g_path_is_absolute(wallpaper_path))) {
-      g_dbus_method_invocation_return_dbus_error(
-          invocation, ERROR_INVALID_ARGUMENT,
-          "Output names must be stable identifiers and wallpaper paths must be absolute");
-      return;
-    }
-    if (!authorize_write(connection, sender, &error)) {
-      return_settings_error(invocation, error);
-      g_clear_error(&error);
-      return;
-    }
-    key = output_wallpaper_key(output_name);
-    if (!database_load_value(settings, key, &previous, &error)) {
-      g_free(key);
-      return_settings_error(invocation, error);
-      g_clear_error(&error);
-      return;
-    }
-    if (g_strcmp0(previous == NULL ? "" : previous, wallpaper_path) != 0) {
-      if (!database_save(settings, key, wallpaper_path, &error)) {
-        g_free(key);
-        g_free(previous);
-        return_settings_error(invocation, error);
-        g_clear_error(&error);
-        return;
-      }
-      emit_wallpaper_for_output_changed(connection, output_name,
-                                        wallpaper_path);
-    }
-    g_free(key);
-    g_free(previous);
-    g_dbus_method_invocation_return_value(invocation, NULL);
     return;
   }
   if (g_strcmp0(method_name, "Reset") == 0) {
