@@ -1,2 +1,5 @@
 option('build_gtk_bridge', type: 'boolean', value: false,
   description: 'Build the optional GTK4 compatibility bridge')
+
+option('build_tests', type: 'boolean', value: false,
+       description: 'Include test binaries in the default build')

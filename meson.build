@@ -30,7 +30,8 @@ if get_option('build_gtk_bridge')
      find_program('dbus-run-session', required: false).found()
     bridge_test = executable('test-bridge', 'tests/test-bridge.c',
       include_directories: include_directories('include'),
-      dependencies: [gtk4, glib])
+      dependencies: [gtk4, glib],
+      build_by_default: get_option('build_tests'))
     test('bridge lifetime', find_program('python3'),
       args: [files('tests/run-isolated.py'), '--display',
              find_program('Xvfb').full_path(),
@@ -71,7 +72,8 @@ python = find_program('python3')
 settings_test = executable('test-settings',
   ['tests/test-settings.c', 'src/settingsd_appearance.c',
    'src/settingsd_wallpaper.c', 'src/settingsd_visualizer.c'],
-  dependencies: [glib, sqlite])
+  dependencies: [glib, sqlite],
+  build_by_default: get_option('build_tests'))
 test('settings preservation and rollback', python,
   args: [files('tests/run-isolated.py'), settings_test])
 dbus_run_session = find_program('dbus-run-session', required: false)
@@ -86,7 +88,8 @@ endif
 
 if dbus_run_session.found()
   stale_client = executable('stale-settings-client', 'tests/stale-settings-client.c',
-    dependencies: glib)
+    dependencies: glib,
+    build_by_default: get_option('build_tests'))
   test('GSettings persistence', python,
     args: [files('tests/test-gsettings.py'), settingsd_executable,
            dbus_run_session.full_path(), stale_client])
