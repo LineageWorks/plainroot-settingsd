@@ -215,7 +215,8 @@ static gboolean handle_apply(GDBusConnection* connection, const char* sender,
     g_clear_error(&error);
     return TRUE;
   }
-  if (active_changed)
+  // Apply can replace the generated bundle without changing the selected ID.
+  if (active_changed || *active != '\0')
     emit_property_changed(connection, "ActiveTheme", active);
   if (gtk_changed) emit_property_changed(connection, "GtkTheme", gtk);
   if (scheme_changed)
