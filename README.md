@@ -40,6 +40,12 @@ are written before commit; restoration is attempted and reported if the
 database commit fails. They cannot participate in a crash-atomic transaction
 with SQLite.
 
+The v2 methods, `GetAppearanceSnapshotV2` and `ApplyAppearanceV2`, compare the
+output's wallpaper state revision. This covers
+solid-color assignments, clearing a wallpaper, and effect changes. Revise the
+request and capture a fresh snapshot after a conflict. Calls with an empty
+output name use revision zero and update only the theme settings.
+
 `GetWallpaperForOutput` and `SetWallpaperForOutput` remain compatible
 path-only operations keyed by stable Wayland output names. They infer legacy
 image assignments and continue to emit `WallpaperForOutputChanged` when the

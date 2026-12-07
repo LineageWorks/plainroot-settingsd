@@ -101,9 +101,9 @@ failed:
 }
 
 static gboolean handle_snapshot(GDBusMethodInvocation* invocation,
-                                GVariant* parameters, Settingsd* settings) {
+                                GVariant* parameters, Settingsd* settings,
+                                gboolean use_revision) {
   const char* output_name;
-  char* wallpaper = NULL;
   SettingsdWallpaperState wallpaper_state = {0};
   GError* error = NULL;
   g_variant_get(parameters, "(&s)", &output_name);
@@ -120,13 +120,15 @@ static gboolean handle_snapshot(GDBusMethodInvocation* invocation,
       g_clear_error(&error);
       return TRUE;
     }
-    wallpaper = g_strdup(wallpaper_state.image_path);
   }
   g_dbus_method_invocation_return_value(
-      invocation, g_variant_new("(ssss)", settings->active_theme,
-                                settings->gtk_theme, settings->color_scheme,
-                                wallpaper == NULL ? "" : wallpaper));
-  g_free(wallpaper);
+      invocation, use_revision
+          ? g_variant_new("(ssst)", settings->active_theme, settings->gtk_theme,
+                          settings->color_scheme, wallpaper_state.revision)
+          : g_variant_new("(ssss)", settings->active_theme, settings->gtk_theme,
+                          settings->color_scheme,
+                          wallpaper_state.image_path == NULL
+                              ? "" : wallpaper_state.image_path));
   settingsd_wallpaper_state_clear(&wallpaper_state);
   return TRUE;
 }
@@ -134,11 +136,12 @@ static gboolean handle_snapshot(GDBusMethodInvocation* invocation,
 static gboolean handle_apply(GDBusConnection* connection, const char* sender,
                              GVariant* parameters,
                              GDBusMethodInvocation* invocation,
-                             Settingsd* settings) {
+                             Settingsd* settings, gboolean use_revision) {
   const char* expected_active;
   const char* expected_gtk;
   const char* expected_scheme;
-  const char* expected_wallpaper;
+  const char* expected_wallpaper = "";
+  guint64 expected_revision = 0;
   const char* active;
   const char* gtk;
   const char* scheme;
@@ -150,16 +153,23 @@ static gboolean handle_apply(GDBusConnection* connection, const char* sender,
   guint64 wallpaper_revision = 0;
   GError* error = NULL;
 
-  g_variant_get(parameters, "(&s&s&s&s&s&s&s&s&s)",
-                &expected_active, &expected_gtk, &expected_scheme,
-                &expected_wallpaper, &active, &gtk, &scheme, &output_name,
-                &wallpaper_path);
+  if (use_revision)
+    g_variant_get(parameters, "(&s&s&st&s&s&s&s&s)",
+                  &expected_active, &expected_gtk, &expected_scheme,
+                  &expected_revision, &active, &gtk, &scheme, &output_name,
+                  &wallpaper_path);
+  else
+    g_variant_get(parameters, "(&s&s&s&s&s&s&s&s&s)",
+                  &expected_active, &expected_gtk, &expected_scheme,
+                  &expected_wallpaper, &active, &gtk, &scheme, &output_name,
+                  &wallpaper_path);
   if (!validate_value("ActiveTheme", active, &error) ||
       !validate_value("GtkTheme", gtk, &error) ||
       !validate_value("ColorScheme", scheme, &error) ||
       (*output_name != '\0' && !valid_output_name(output_name)) ||
       (*output_name == '\0' &&
-       (*wallpaper_path != '\0' || *expected_wallpaper != '\0')) ||
+       (*wallpaper_path != '\0' || *expected_wallpaper != '\0' ||
+        expected_revision != 0)) ||
       (*output_name != '\0' && *wallpaper_path != '\0' &&
        !g_path_is_absolute(wallpaper_path)) ||
       (*expected_wallpaper != '\0' &&
@@ -179,17 +189,21 @@ static gboolean handle_apply(GDBusConnection* connection, const char* sender,
   if (*output_name != '\0') {
     if (!settingsd_wallpaper_state_load(settings, output_name,
                                         &current_state, &error)) {
+      settingsd_wallpaper_state_clear(&current_state);
       return_settings_error(invocation, error);
       g_clear_error(&error);
       return TRUE;
     }
     current_wallpaper = g_strdup(current_state.image_path);
   }
+  const gboolean wallpaper_conflict = use_revision
+      ? current_state.revision != expected_revision
+      : g_strcmp0(current_wallpaper == NULL ? "" : current_wallpaper,
+                  expected_wallpaper) != 0;
   if (g_strcmp0(settings->active_theme, expected_active) != 0 ||
       g_strcmp0(settings->gtk_theme, expected_gtk) != 0 ||
       g_strcmp0(settings->color_scheme, expected_scheme) != 0 ||
-      g_strcmp0(current_wallpaper == NULL ? "" : current_wallpaper,
-                expected_wallpaper) != 0) {
+      wallpaper_conflict) {
     g_free(current_wallpaper);
     settingsd_wallpaper_state_clear(&current_state);
     g_dbus_method_invocation_return_dbus_error(
@@ -236,8 +250,12 @@ gboolean settingsd_appearance_method_call(
     GVariant* parameters, GDBusMethodInvocation* invocation,
     Settingsd* settings) {
   if (g_strcmp0(method_name, "GetAppearanceSnapshot") == 0)
-    return handle_snapshot(invocation, parameters, settings);
+    return handle_snapshot(invocation, parameters, settings, FALSE);
+  if (g_strcmp0(method_name, "GetAppearanceSnapshotV2") == 0)
+    return handle_snapshot(invocation, parameters, settings, TRUE);
   if (g_strcmp0(method_name, "ApplyAppearance") == 0)
-    return handle_apply(connection, sender, parameters, invocation, settings);
+    return handle_apply(connection, sender, parameters, invocation, settings, FALSE);
+  if (g_strcmp0(method_name, "ApplyAppearanceV2") == 0)
+    return handle_apply(connection, sender, parameters, invocation, settings, TRUE);
   return FALSE;
 }
