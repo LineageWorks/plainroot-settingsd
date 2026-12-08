@@ -1,3 +1,8 @@
+/**
+ * @file
+ * @brief Optional GTK bridge for applying settings received from the desktop service.
+ */
+
 #ifndef PLAINROOT_GTK_BRIDGE_H
 #define PLAINROOT_GTK_BRIDGE_H
 
